@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fencing Duel - Tactical Mind AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        #game-wrapper {
+            position: relative;
+        }
+        canvas {
+            border-bottom: 5px solid #333;
+            background: radial-gradient(circle at center, #0a0a15 0%, #050505 100%);
+            max-width: 100%;
+            height: auto;
+            box-shadow: 0 0 100px rgba(0,0,0,0.8);
+        }
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(8px);
+        }
+        .hud {
+            position: absolute;
+            top: 30px;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            padding: 0 50px;
+            font-size: 48px;
+            font-weight: 900;
+            pointer-events: none;
+            text-shadow: 0 0 15px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        .btn-neon {
+            background: transparent;
+            border: 2px solid #fff;
+            color: #fff;
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            transition: all 0.3s;
+            margin: 10px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-neon:hover {
+            background: #fff;
+            color: #000;
+            box-shadow: 0 0 30px #fff;
+        }
+        #announcer {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 100px;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 30px rgba(255,255,255,0.4);
+            pointer-events: none;
+            z-index: 50;
+            font-style: italic;
+            letter-spacing: -2px;
+        }
+
+        .bracket-node {
+            width: 120px;
+            height: 40px;
+            background: #222;
+            border: 2px solid #444;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            position: absolute;
+            transition: all 1s ease-in-out;
+        }
+        .bracket-node.active-p1 { border-color: #00f2ff; box-shadow: 0 0 15px #00f2ff; background: #004455; }
+    </style>
+</head>
+<body>
+
+    <!-- Audio Elements -->
+    <audio id="bgm" loop>
+        <source src="https://raw.githubusercontent.com/hw25a156/AI_game_jam/main/maou_bgm_neorock82.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-swing">
+        <source src="https://raw.githubusercontent.com/hw25a156/AI_game_jam/main/%E5%89%A3%E3%81%AE%E7%B4%A0%E6%8C%AF%E3%82%8A2.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-hit">
+        <source src="https://raw.githubusercontent.com/hw25a156/AI_game_jam/main/%E5%B0%8F%E3%83%8F%E3%82%9A%E3%83%B3%E3%83%81.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="se-parry">
+        <source src="https://raw.githubusercontent.com/hw25a156/AI_game_jam/main/%E5%88%80%E3%81%A6%E3%82%99%E6%89%93%E3%81%A1%E5%90%88%E3%81%861.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="game-wrapper">
+        <div id="hud" class="hud hidden">
+            <div class="flex flex-col items-center">
+                <div class="text-sm tracking-widest text-gray-400">P1 (YOU)</div>
+                <div id="p1-score" class="text-cyan-400">0</div>
+            </div>
+            <div id="stage-info" class="text-xl self-center text-white bg-white/10 px-4 py-1 rounded-full border border-white/20">STAGE 1</div>
+            <div class="flex flex-col items-center">
+                <div id="p2-label" class="text-sm tracking-widest text-gray-400">P2</div>
+                <div id="p2-score" class="text-rose-500">0</div>
+            </div>
+        </div>
+
+        <div id="menu" class="ui-overlay">
+            <h1 class="text-8xl font-black italic mb-12 tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-600">FENCING DUEL</h1>
+            <div class="bg-white/5 p-6 rounded-xl border border-white/10 mb-8 text-center max-w-md">
+                <h3 class="text-cyan-400 font-bold mb-2">UPDATE: NEW SFX</h3>
+                <p class="text-sm text-gray-300">
+                    BGM, Swing, Hit & Parry SFX updated! Feel the impact.
+                </p>
+            </div>
+            <button onclick="startGame('1P')" class="btn-neon border-cyan-500 text-cyan-500 hover:bg-cyan-500">1P TOURNAMENT</button>
+            <button onclick="startGame('2P')" class="btn-neon border-rose-500 text-rose-500 hover:bg-rose-500">2P VERSUS</button>
+        </div>
+
+        <div id="tournament-screen" class="ui-overlay hidden">
+            <h2 class="text-4xl font-black italic mb-16 tracking-widest text-cyan-400">TOURNAMENT PROGRESS</h2>
+            <div id="bracket-container" class="relative w-[800px] h-[400px]"></div>
+            <div id="bracket-message" class="mt-12 text-xl font-bold animate-pulse">PROCEEDING TO NEXT MATCH...</div>
+        </div>
+
+        <div id="stage-intro" class="ui-overlay hidden">
+            <h2 id="stage-title" class="text-6xl font-bold mb-4">STAGE 1</h2>
+            <p id="stage-desc" class="text-xl text-cyan-400 mb-8 tracking-widest uppercase">VS APPRENTICE</p>
+            <div class="animate-pulse text-white/50">PRESS ANY KEY TO START</div>
+        </div>
+
+        <div id="game-over" class="ui-overlay hidden">
+            <h1 id="result-text" class="text-8xl font-black italic mb-8">VICTORY</h1>
+            <p id="result-sub" class="text-2xl mb-12 text-gray-400">YOU CONQUERED THE TOURNAMENT</p>
+            <button onclick="returnToMenu()" class="btn-neon">BACK TO MENU</button>
+        </div>
+
+        <div id="announcer"></div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const p1ScoreEl = document.getElementById('p1-score');
+        const p2ScoreEl = document.getElementById('p2-score');
+        const hud = document.getElementById('hud');
+        const menu = document.getElementById('menu');
+        const stageIntro = document.getElementById('stage-intro');
+        const tournamentScreen = document.getElementById('tournament-screen');
+        const bracketContainer = document.getElementById('bracket-container');
+        const gameOverEl = document.getElementById('game-over');
+        const announcer = document.getElementById('announcer');
+        const bgm = document.getElementById('bgm');
+        const seSwing = document.getElementById('se-swing');
+        const seHit = document.getElementById('se-hit');
+        const seParry = document.getElementById('se-parry');
+
+        canvas.width = 1000;
+        canvas.height = 500;
+        const GROUND_Y = 400;
+        const PLAYER_WIDTH = 40;
+        const PLAYER_HEIGHT = 100;
+        const SWORD_LENGTH = 110;
+        const TIP_HITBOX_SIZE = 22; 
+        const ATTACK_DURATION = 150; 
+        const RECOVERY_DURATION = 350;
+        const STUN_DURATION = 1000;
+        const MOVE_SPEED = 7;
+        const WIN_SCORE = 3;
+
+        let gameMode = '1P';
+        let currentStage = 1;
+        const TOTAL_STAGES = 3;
+        let gameState = 'menu';
+
+        let score = { p1: 0, p2: 0 };
+        let particles = [];
+        let shakeTime = 0;
+        let frameCount = 0;
+        let slowMo = 0;
+
+        const CPU_LEVELS = [
+            { name: "APPRENTICE", speed: 4, aggression: 0.015, reach: 240, parryChance: 0.15, feintChance: 0.1 },
+            { name: "MASTER", speed: 6.5, aggression: 0.04, reach: 280, parryChance: 0.35, feintChance: 0.3 },
+            { name: "LEGEND", speed: 9, aggression: 0.08, reach: 310, parryChance: 0.55, feintChance: 0.6 }
+        ];
+
+        // Audio Helpers
+        function playBGM() {
+            if (bgm.paused) {
+                bgm.volume = 0.4;
+                bgm.play().catch(e => console.log("Audio play blocked until interaction."));
+            }
+        }
+
+        function stopBGM() {
+            bgm.pause();
+            bgm.currentTime = 0;
+        }
+
+        function playSwingSE() {
+            seSwing.currentTime = 0;
+            seSwing.volume = 0.6;
+            seSwing.play().catch(e => console.log("Swing SE blocked"));
+        }
+
+        function playHitSE() {
+            seHit.currentTime = 0;
+            seHit.volume = 0.7;
+            seHit.play().catch(e => console.log("Hit SE blocked"));
+        }
+
+        function playParrySE() {
+            seParry.currentTime = 0;
+            seParry.volume = 0.8;
+            seParry.play().catch(e => console.log("Parry SE blocked"));
+        }
+
+        class Particle {
+            constructor(x, y, color, type = 'flesh') {
+                this.x = x; this.y = y; this.color = color; this.type = type;
+                this.size = type === 'spark' ? Math.random() * 5 + 2 : Math.random() * 6 + 3;
+                this.vx = (Math.random() - 0.5) * (type === 'spark' ? 45 : 20);
+                this.vy = (Math.random() - 0.5) * (type === 'spark' ? 45 : 20) - 5;
+                this.gravity = 0.5; this.life = 1.0; this.decay = Math.random() * 0.04 + 0.02;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.vy += this.gravity; this.life -= this.decay; }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.life; ctx.fillStyle = this.color;
+                if (this.type === 'spark') { ctx.shadowBlur = 25; ctx.shadowColor = this.color; }
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+        }
+
+        class Player {
+            constructor(id, x, color) {
+                this.id = id; this.initialX = x; this.x = x; this.y = GROUND_Y - PLAYER_HEIGHT;
+                this.color = color; this.width = PLAYER_WIDTH; this.height = PLAYER_HEIGHT;
+                this.state = 'idle'; this.timer = 0; this.facing = id === 1 ? 1 : -1; 
+                this.isMoving = false;
+            }
+            reset(pos) { this.x = pos || this.initialX; this.state = 'idle'; this.timer = 0; }
+            attack() { 
+                if (this.state === 'idle' && gameState === 'playing') { 
+                    this.state = 'attacking'; 
+                    this.timer = Date.now(); 
+                    playSwingSE();
+                    return true;
+                }
+                return false;
+            }
+            stun() {
+                this.state = 'stunned'; this.timer = Date.now();
+                for(let i=0; i<15; i++) particles.push(new Particle(this.x + this.width/2, this.y + 40, "#ffffff", "spark"));
+            }
+            explode() {
+                this.state = 'dead';
+                for (let i = 0; i < 50; i++) particles.push(new Particle(this.x + this.width/2, this.y + this.height/2, i % 2 === 0 ? "#ffffff" : this.color));
+            }
+            update() {
+                if (this.state === 'dead') return;
+                const now = Date.now();
+                if (this.state === 'attacking') { 
+                    if (now - this.timer > ATTACK_DURATION) { 
+                        this.state = 'recovery'; 
+                        this.timer = now; 
+                    } 
+                }
+                else if (this.state === 'recovery') { 
+                    if (now - this.timer > RECOVERY_DURATION) { 
+                        this.state = 'idle'; 
+                    } 
+                }
+                else if (this.state === 'stunned') { 
+                    if (now - this.timer > STUN_DURATION) { 
+                        this.state = 'idle'; 
+                    } 
+                }
+            }
+            draw() {
+                if (this.state === 'dead') return null;
+                
+                const bob = (this.isMoving && this.state !== 'stunned') ? Math.sin(frameCount * 0.4) * 4 : 0;
+                const bodyX = this.x + this.width / 2;
+                const bodyY = GROUND_Y - PLAYER_HEIGHT + bob;
+                const lungeOffset = this.state === 'attacking' ? 55 * this.facing : 0;
+
+                ctx.save();
+                if (this.state === 'stunned') {
+                    ctx.translate((Math.random()-0.5)*5, 0);
+                    ctx.filter = "grayscale(0.5) brightness(1.5)";
+                }
+                
+                ctx.shadowBlur = 40; ctx.shadowColor = this.color; ctx.fillStyle = this.color;
+                // Body
+                ctx.beginPath(); 
+                ctx.roundRect(bodyX - 15 + lungeOffset/2, bodyY + 25, 30, 45, 12); 
+                ctx.fill(); ctx.restore();
+
+                // Legs
+                ctx.strokeStyle = this.color; ctx.lineWidth = 14; ctx.lineCap = "round";
+                ctx.beginPath(); ctx.moveTo(bodyX + lungeOffset/2, bodyY + 65); ctx.lineTo(bodyX - 18 * this.facing + lungeOffset/2, GROUND_Y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(bodyX + lungeOffset/2, bodyY + 65); ctx.lineTo(bodyX + (18 * this.facing) + lungeOffset, GROUND_Y); ctx.stroke();
+
+                // Mask
+                ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(bodyX + lungeOffset/2, bodyY + 10, 16, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = this.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bodyX + lungeOffset/2, bodyY + 10, 17, 0, Math.PI * 2); ctx.stroke();
+
+                // Sword
+                let swordLength = this.state === 'attacking' ? SWORD_LENGTH : (this.state === 'recovery' || this.state === 'stunned' ? 25 : 45);
+                let swordAngle = this.state === 'stunned' ? Math.PI/4 * this.facing : 0;
+                const swordOriginX = bodyX + lungeOffset/2 + (12 * this.facing) + lungeOffset;
+                const swordOriginY = bodyY + 40;
+                let swordEndX = swordOriginX + (swordLength * Math.cos(swordAngle) * this.facing);
+                let swordEndY = swordOriginY + (swordLength * Math.sin(swordAngle));
+                
+                ctx.strokeStyle = this.state === 'attacking' ? "#fff" : "#ccc"; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.moveTo(swordOriginX, swordOriginY); ctx.lineTo(swordEndX, swordEndY); ctx.stroke();
+                ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(swordOriginX, swordOriginY, 9, 0, Math.PI * 2); ctx.fill();
+
+                if (this.state === 'attacking') {
+                    ctx.save(); ctx.shadowBlur = 30; ctx.shadowColor = "#fff"; ctx.fillStyle = "#fff";
+                    ctx.beginPath(); ctx.arc(swordEndX, swordEndY, 6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+                    return { x: swordEndX - TIP_HITBOX_SIZE/2, y: swordEndY - TIP_HITBOX_SIZE/2, width: TIP_HITBOX_SIZE, height: TIP_HITBOX_SIZE };
+                }
+                return null;
+            }
+        }
+
+        const p1 = new Player(1, 200, '#00f2ff');
+        const p2 = new Player(2, 800, '#ff0055');
+        const keys = {};
+
+        window.addEventListener('keydown', e => {
+            if (gameState === 'intro') { startRound(); return; }
+            if (e.code === 'KeyW' && p1.attack()) checkCollisionAndParry(p1, p2);
+            if (gameMode === '2P' && e.code === 'ArrowUp' && p2.attack()) checkCollisionAndParry(p2, p1);
+            keys[e.code] = true;
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        // AI Logic states
+        let aiReactionState = "NORMAL";
+
+        function checkCollisionAndParry(attacker, defender) {
+            if (defender.state === 'attacking') {
+                const dist = Math.abs(attacker.x - defender.x);
+                if (dist < 320) {
+                    defender.stun();
+                    attacker.state = 'idle';
+                    shakeTime = 20;
+                    slowMo = 15;
+                    playParrySE(); // パリィ時に刀の打ち合い音を再生
+                    announce("PARRY!", 800);
+                    
+                    if (defender.id === 1 && gameMode === '1P') {
+                        aiReactionState = "COUNTER";
+                    }
+                }
+            }
+        }
+
+        function startGame(mode) {
+            gameMode = mode; currentStage = 1;
+            score.p1 = 0; score.p2 = 0;
+            p1ScoreEl.innerText = "0"; p2ScoreEl.innerText = "0";
+            menu.classList.add('hidden');
+            gameOverEl.classList.add('hidden');
+            hud.classList.remove('hidden');
+            document.getElementById('p2-label').innerText = mode === '1P' ? 'CPU' : 'PLAYER 2';
+            if (mode === '1P') showTournamentBracket(1); 
+            else { 
+                document.getElementById('stage-info').classList.add('hidden'); 
+                startRound(); 
+            }
+        }
+
+        function returnToMenu() {
+            stopBGM();
+            gameState = 'menu';
+            gameOverEl.classList.add('hidden');
+            hud.classList.add('hidden');
+            menu.classList.remove('hidden');
+            tournamentScreen.classList.add('hidden');
+            stageIntro.classList.add('hidden');
+            score = { p1: 0, p2: 0 };
+        }
+
+        function createBracket() {
+            bracketContainer.innerHTML = '';
+            const nodes = [
+                { id: 'p1', name: 'YOU', x: 50, y: 50 }, { id: 'cpu1', name: 'APPRENTICE', x: 50, y: 120 },
+                { id: 'cpu_x1', name: '???', x: 50, y: 250 }, { id: 'cpu_x2', name: '???', x: 50, y: 320 },
+                { id: 'p1_s2', name: currentStage > 1 ? 'YOU' : 'MATCHING...', x: 300, y: 85 },
+                { id: 'cpu_s2', name: currentStage > 1 ? 'MASTER' : 'MATCHING...', x: 300, y: 285 },
+                { id: 'p1_s3', name: currentStage > 2 ? 'YOU' : 'MATCHING...', x: 550, y: 185 },
+                { id: 'final', name: 'CHAMPION', x: 750, y: 185 }
+            ];
+            nodes.forEach(node => {
+                const div = document.createElement('div');
+                div.className = `bracket-node ${node.id === 'p1' || (node.id === 'p1_s2' && currentStage >= 2) || (node.id === 'p1_s3' && currentStage >= 3) ? 'active-p1' : ''}`;
+                div.style.left = `${node.x}px`; div.style.top = `${node.y}px`; div.innerText = node.name;
+                bracketContainer.appendChild(div);
+            });
+        }
+
+        function showTournamentBracket(stage) {
+            gameState = 'bracket';
+            tournamentScreen.classList.remove('hidden');
+            stageIntro.classList.add('hidden');
+            createBracket();
+            setTimeout(() => { if (gameState === 'bracket') showStageIntro(); }, 2500);
+        }
+
+        function showStageIntro() {
+            gameState = 'intro';
+            tournamentScreen.classList.add('hidden');
+            stageIntro.classList.remove('hidden');
+            document.getElementById('stage-title').innerText = `STAGE ${currentStage}`;
+            document.getElementById('stage-desc').innerText = `VS ${CPU_LEVELS[currentStage-1].name}`;
+        }
+
+        function startRound() {
+            gameState = 'waiting';
+            aiReactionState = "NORMAL";
+            stageIntro.classList.add('hidden');
+            p1.reset(200); p2.reset(800);
+            p1.facing = 1; p2.facing = -1;
+            particles = [];
+            announce("READY...", 1000, () => {
+                announce("ALLEZ!", 600, () => { 
+                    gameState = 'playing'; 
+                    playBGM(); 
+                });
+            });
+        }
+
+        // --- AI Intelligence Variables ---
+        let aiMovementTimer = 0;
+        let aiMovementDirection = 0; 
+        let aiIsWaiting = false;
+
+        function updateAI() {
+            if (gameMode !== '1P' || gameState !== 'playing' || p2.state === 'dead' || p2.state === 'stunned') return;
+            const level = CPU_LEVELS[currentStage-1];
+            const dist = Math.abs(p1.x - p2.x);
+            const now = Date.now();
+            
+            // Reaction check: Counter Rush
+            if (aiReactionState === "COUNTER" || p1.state === "stunned") {
+                aiMovementDirection = (p1.x < p2.x) ? -1 : 1;
+                if (dist < level.reach) {
+                    p2.attack();
+                    aiReactionState = "NORMAL";
+                }
+            } else {
+                // Strategic Decision Logic
+                if (now > aiMovementTimer) {
+                    const roll = Math.random();
+                    if (roll < level.feintChance) {
+                        aiIsWaiting = true;
+                        aiMovementDirection = 0;
+                        aiMovementTimer = now + (Math.random() * 500 + 200);
+                        if (currentStage >= 2 && Math.random() < 0.5) {
+                            aiMovementDirection = (p1.x < p2.x) ? -1 : 1;
+                            aiMovementTimer = now + 150;
+                        }
+                    } else {
+                        aiIsWaiting = false;
+                        if (dist > level.reach + 40) {
+                            aiMovementDirection = (p1.x < p2.x) ? -1 : 1;
+                        } else if (dist < 120) {
+                            aiMovementDirection = (p1.x < p2.x) ? 1 : -1;
+                        } else {
+                            aiMovementDirection = Math.random() < 0.4 ? 0 : (Math.random() < 0.5 ? 1 : -1);
+                        }
+                        aiMovementTimer = now + (Math.random() * 400 + 200);
+                    }
+                }
+
+                if (p1.state === 'recovery') {
+                    if (dist < level.reach + 100) {
+                        aiMovementDirection = (p1.x < p2.x) ? -1 : 1; 
+                        if (dist < level.reach) p2.attack();
+                    }
+                }
+
+                if (p1.state === 'attacking') {
+                    if (dist < level.reach) {
+                        if (Math.random() < level.parryChance) {
+                            if(p2.attack()) checkCollisionAndParry(p2, p1);
+                        } else {
+                            aiMovementDirection = (p1.x < p2.x) ? 1 : -1;
+                        }
+                    }
+                }
+
+                if (!aiIsWaiting && dist < level.reach && p1.state === 'idle') {
+                    if (Math.random() < level.aggression) {
+                        p2.attack();
+                    }
+                }
+            }
+
+            p2.isMoving = aiMovementDirection !== 0;
+            p2.x += aiMovementDirection * level.speed;
+            p2.x = Math.max(50, Math.min(canvas.width - 50, p2.x));
+        }
+
+        function announce(text, duration, callback) {
+            announcer.innerText = text; announcer.style.opacity = "1";
+            setTimeout(() => { announcer.innerText = ""; if (callback) callback(); }, duration);
+        }
+
+        function checkCollision() {
+            if (gameState !== 'playing') return;
+            const p1Tip = p1.draw();
+            const p2Tip = p2.draw();
+            const check = (tip, target) => {
+                if (!tip) return false;
+                const targetY = GROUND_Y - PLAYER_HEIGHT;
+                return (tip.x + tip.width >= target.x && tip.x <= target.x + target.width && tip.y + tip.height >= targetY && tip.y <= targetY + PLAYER_HEIGHT);
+            };
+            if (check(p1Tip, p2)) hit(1, p2);
+            else if (check(p2Tip, p1)) hit(2, p1);
+        }
+
+        function hit(winnerId, loser) {
+            gameState = 'waiting';
+            loser.explode();
+            playHitSE(); 
+            shakeTime = 35;
+            if (winnerId === 1) score.p1++; else score.p2++;
+            p1ScoreEl.innerText = score.p1; p2ScoreEl.innerText = score.p2;
+            announce("TOUCHÉ!", 1000, () => {
+                if (score.p1 >= WIN_SCORE || score.p2 >= WIN_SCORE) handleMatchEnd(winnerId);
+                else startRound();
+            });
+        }
+
+        function handleMatchEnd(winnerId) {
+            if (gameMode === '1P') {
+                if (winnerId === 1) {
+                    if (currentStage < TOTAL_STAGES) {
+                        currentStage++; score.p1 = 0; score.p2 = 0;
+                        p1ScoreEl.innerText = "0"; p2ScoreEl.innerText = "0";
+                        showTournamentBracket(currentStage);
+                    } else showGameOver(true);
+                } else showGameOver(false);
+            } else showGameOver(winnerId === 1, winnerId);
+        }
+
+        function showGameOver(victory, winnerId) {
+            stopBGM(); 
+            gameState = 'dead';
+            gameOverEl.classList.remove('hidden');
+            const res = document.getElementById('result-text');
+            const sub = document.getElementById('result-sub');
+            if (gameMode === '1P') {
+                res.innerText = victory ? "TOURNAMENT CHAMPION" : "DEFEATED";
+                res.style.color = victory ? "#00f2ff" : "#ff0055";
+                sub.innerText = victory ? "YOU CONQUERED THE WORLD" : `YOU FELL AT STAGE ${currentStage}`;
+            } else {
+                res.innerText = `P${winnerId} VICTORY`;
+                res.style.color = winnerId === 1 ? "#00f2ff" : "#ff0055";
+                sub.innerText = "THE DUEL HAS ENDED";
+            }
+        }
+
+        function gameLoop() {
+            if (slowMo > 0) { slowMo--; requestAnimationFrame(gameLoop); return; }
+            frameCount++;
+            let offsetX = 0, offsetY = 0;
+            if (shakeTime > 0) { offsetX = (Math.random() - 0.5) * shakeTime; offsetY = (Math.random() - 0.5) * shakeTime; shakeTime--; }
+            ctx.save(); ctx.translate(offsetX, offsetY);
+            ctx.clearRect(-100, -100, canvas.width + 200, canvas.height + 200);
+            
+            ctx.fillStyle = '#444'; ctx.fillRect(0, GROUND_Y, canvas.width, 3);
+            let grad = ctx.createLinearGradient(0, GROUND_Y, 0, canvas.height);
+            grad.addColorStop(0, "rgba(70, 70, 120, 0.4)"); grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+            ctx.fillStyle = grad; ctx.fillRect(0, GROUND_Y + 3, canvas.width, canvas.height - GROUND_Y);
+            
+            for (let i = particles.length - 1; i >= 0; i--) { particles[i].update(); particles[i].draw(); if (particles[i].life <= 0) particles.splice(i, 1); }
+            
+            if (gameState === 'playing') {
+                p1.facing = (p1.x < p2.x) ? 1 : -1; p2.facing = (p2.x < p1.x) ? 1 : -1;
+                if (p1.state !== 'stunned') {
+                    p1.isMoving = false;
+                    if (keys['KeyA'] && p1.x > 10) { p1.x -= MOVE_SPEED; p1.isMoving = true; }
+                    if (keys['KeyD'] && p1.x < canvas.width - p1.width - 10) { p1.x += MOVE_SPEED; p1.isMoving = true; }
+                }
+                if (gameMode === '2P') {
+                    if (p2.state !== 'stunned') {
+                        p2.isMoving = false;
+                        if (keys['ArrowLeft'] && p2.x > 10) { p2.x -= MOVE_SPEED; p2.isMoving = true; }
+                        if (keys['ArrowRight'] && p2.x < canvas.width - p2.width - 10) { p2.x += MOVE_SPEED; p2.isMoving = true; }
+                    }
+                } else updateAI(); 
+            }
+            p1.update(); p2.update(); 
+            checkCollision(); 
+            p1.draw(); p2.draw();
+            ctx.restore(); requestAnimationFrame(gameLoop);
+        }
+        gameLoop();
+    </script>
+</body>
+</html>
